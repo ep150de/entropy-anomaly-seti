@@ -11,6 +11,24 @@
 > calibration, systematics, and limits."* A null result is the expected outcome
 > and will be published regardless of sign.
 
+## Recent work
+
+- **`experiment/mesh-v3` branch** (2026-12-10) — a new, independently
+  pre-registered multi-messenger "mesh" experiment on datasets not used in the
+  falsified analysis: Gaia DR4 epoch-astrometry blend veto, CHIME/FRB Catalog 2
+  and NANOGrav 15-yr residuals vs ≥1000 surrogates, and a cross-source
+  correlation matrix with an upper limit if null. Its own frozen protocol
+  (`config/protocol_v3_mesh.json`, v3.0.0-mesh) leaves the v2 protocol below
+  untouched. B70 steps: `MESH_V3_RUNBOOK.md` on that branch.
+- **B70 workstation results** (2026-12-09) — a results `.db` was received and
+  verified: 18/18 targets `ok`, 0 errors, 146 anomalies, with the two stored
+  regression baselines reproducing byte-for-byte. This is the *legacy* zlib
+  runner on the withdrawn catalog, so it confirms reproducibility, **not** a
+  detection. The `.db` is kept local-only and is not published.
+- **Video-flicker falsification** — `notes/video-flicker-negative-result.md` and
+  `pipeline/analyze_video_flicker.py` document a reproducible common-mode
+  null result (supports referee finding M13b).
+
 ## What is current
 
 | Path | Purpose |
@@ -18,11 +36,21 @@
 | `PROTOCOL.md` | Pre-registered study design (v2.0.0), H0/H1, decision rule, frozen parameters |
 | `config/protocol.json` | Machine-readable pre-registration; SHA-256 frozen into every downstream catalog |
 | `pipeline/build_sample_v2.py` | Corrected Gaia DR3 / TIC v8.2 sample builder (no synthetic values) |
+| `pipeline/verify_expanded_sample.py` | Cross-check canonical B70 catalog against the Chromebook probe |
+| `pipeline/local_sample_probe.py` | Chromebook MAST-TIC feasibility probe (explicit protocol deviation) |
+| `B70_VERIFICATION.md` | B70 sample-expansion and verification runbook |
 | `pipeline/workstation_runner.py` | Reusable TESS download + SQLite pipeline infrastructure |
+| `pipeline/analyze_video_flicker.py` | Reproducible ground-video common-mode falsification test |
 | `setup_and_run.sh` | Thin venv + run wrapper |
 
 `config/protocol.json` is the **single source of truth**. Editing it changes the
-protocol hash and invalidates every downstream catalog and result.
+protocol hash and invalidates every downstream catalog and result. Current hash:
+`fd0c705c8e50dc6d674120544d4e23364a9fe62ff705775f3e5b521466570cbf`.
+
+**Note on the workstation pipeline:** `setup_and_run.sh` runs the legacy
+zlib-metric runner on the withdrawn catalog. Its outputs are useful for
+reproducibility and regression checks only; they are not results of the
+pre-registered study and must not be presented as a detection.
 
 ## Why the original claim was withdrawn
 

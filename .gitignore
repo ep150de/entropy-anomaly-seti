@@ -14,3 +14,8 @@ darpa-classified-summary.md
 "Screen recording"*
 /expanded_star_catalog.csv
 /expanded_batch_results.csv
+# mesh-v3 reproducible outputs (regenerate with --ingest / --analyze)
+data/mesh_v3/
+results/mesh_v3_analysis.csv
+results/mesh_v3_xcorr.csv
+results/mesh_v3_summary.json
