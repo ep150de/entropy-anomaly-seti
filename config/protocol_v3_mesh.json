@@ -1,0 +1,117 @@
+{
+  "protocol_version": "3.0.0-mesh",
+  "status": "PRE-REGISTERED before any outcome data for THIS experiment have been inspected; implementation is the next phase",
+  "registered_on": "2026-12-10",
+  "registered_by": "A. R. Lingle (sole author)",
+  "extends": "config/protocol.json v2.0.0 (sha256 fd0c705c8e50dc6d674120544d4e23364a9fe62ff705775f3e5b521466570cbf)",
+  "supersedes": "nothing; this is a NEW experiment on independent datasets, on a separate branch",
+  "target_outlet": "RNAAS / methods or null-result note",
+  "commitment": "Results will be written up and made public regardless of sign. A null result is the expected primary outcome and will be reported as an upper bound on cross-source algorithmic mutual information, never reframed as a detection.",
+  "relationship_to_withdrawn_claims": "The Phase 1/2 detection claims remain WITHDRAWN and falsified. Nothing in this amendment reinstates them. This experiment tests a distinct, narrower, falsifiable hypothesis on datasets that were not used in the falsified analysis.",
+
+  "hypothesis": {
+    "null": "After matching each source's own power spectrum and amplitude distribution via surrogates, there is no excess of (a) low algorithmic complexity within individual time series or (b) algorithmic mutual information / cross-correlation between spatially separated sources, beyond what red noise, magnetar burst physics and pulsar timing noise produce.",
+    "alternative": "A reproducible, trials-corrected excess of cross-source algorithmic mutual information (or low-complexity event rate) appears in real data relative to >=1000 phase-randomised and time-shuffled surrogates per source, at pre-registered lags, AND survives the product/cadence controls AND the Gaia DR4 epoch-astrometry blend veto.",
+    "decision_rule": "H1 accepted ONLY if every condition holds simultaneously with global p < alpha_global after the full pre-registered trials factor. If any condition fails, H0 stands, and the result is an upper limit. Detection language, 'quantum network', 'FTL' and 'intelligent' framing are PROHIBITED in all outputs and filenames.",
+    "falsifiable": true,
+    "explicitly_not_claimed": [
+      "No claim of superluminal / FTL coordination. A zero-lag test is a LAG-SCAN CONTRAST, pre-registered to detect coordination-like structure if present, not a physical interpretation of any correlation.",
+      "No claim that compression ratio measures Kolmogorov complexity or information content. NCD/LZ76 are operational statistics whose behaviour on these data is characterised by injection BEFORE interpretation.",
+      "No claim that a correlation implies causation, signalling, or non-natural origin. All correlations are subject to the common-mode and look-elsewhere controls below."
+    ]
+  },
+
+  "work_packages": {
+    "WP1_gaia_dr4_blend_veto": {
+      "goal": "Wider baseline + epoch astrometry to eliminate moving foreground/background blends (the Project Hephaistos failure mode)",
+      "photometry": "TESS + Kepler via lightkurve, wider baseline than v2 sample",
+      "astrometry": "Gaia DR4 (released 2026-12-02) epoch_astrometry + main source table",
+      "veto": "Any low-complexity outlier whose Gaia DR4 epoch astrometry is inconsistent with a single-star model (excess astrometric noise, non-linear proper motion, RUWE-like excess) OR whose position is a foreground/background blend is EXCLUDED from the outlier set, with the reason recorded per row.",
+      "constraint": "Gaia DR4 epoch_astrometry is a ~62 TB DataLink product. Retrieval MUST be targeted per source_id via DataLink; bulk table download is prohibited.",
+      "record": ["source_id", "epoch_astrometry_datalink_id", "single_star_fit_residual", "veto_reason"]
+    },
+    "WP2_surrogate_null": {
+      "goal": "Hard empirical p-value baseline against natural red noise and magnetar physics",
+      "datasets": {
+        "chime_frb_catalog2": {
+          "description": "CHIME/FRB Catalog 2, published 2026-01-14, version 20251231, 4539 bursts / 5045 rows",
+          "portal": "https://www.chime-frb.ca/catalogs/catalog2",
+          "reference": "Abbott et al. 2026, ApJS 283(1) 34, arXiv:2601.09399",
+          "series": ["inter-arrival times", "dynamic spectra (where publicly released)"],
+          "note": "Three catalogued events are not in the public data release; record the actual retrieved count, never assume 4539."
+        },
+        "nanograv_15yr": {
+          "description": "NANOGrav 15-year Data Set v2.1.0, 68 millisecond pulsars",
+          "doi": "10.5281/zenodo.16051178",
+          "reference": "Agazie et al. 2023, ApJL 951 L9",
+          "series": ["post-fit timing model residuals (narrowband, un-whitened and whitened, full and epoch-averaged)"],
+          "note": "Residual vectors are ASCII space-separated tables inside a ~639 MB tar.gz."
+        }
+      },
+      "statistics": ["normalized compression distance (NCD)", "normalized Lempel-Ziv complexity (LZ76)", "mutual information (histogram estimator)"],
+      "surrogates": {
+        "methods": ["time-shuffle", "IAAFT phase-randomisation preserving power spectrum AND amplitude distribution"],
+        "per_source_min": 1000,
+        "generated_from": "each source's OWN power spectrum and amplitude distribution",
+        "fixed_seed": 20261210
+      },
+      "endpoint": "empirical p = (1 + #{surrogate statistic >= observed}) / (1 + N_surrogates); report as a lower-bounded p, never p=0"
+    },
+    "WP3_mesh_xcorr": {
+      "goal": "Cross-source coordination-null test across spatially separated pairs",
+      "method": "scipy cross-correlation matrices over the pre-registered statistic time series",
+      "lags": ["zero-lag", "light-travel-time-compensated lag using recorded sky positions"],
+      "scope": "all spatially separated pairs; report the full matrix, not a selected maximum",
+      "trials": "trials factor = number of pairs x number of lags x number of statistics, fixed BEFORE inspection",
+      "upper_limit": "If H0 stands, report a 95% upper bound on cross-source algorithmic mutual information, with the trials factor and surrogate count stated.",
+      "common_mode_control": "Any correlation present in the phase-randomised surrogate pair ensemble is reported as common-mode / instrumental and cannot support H1."
+    }
+  },
+
+  "preprocessing": {
+    "quality_bitmask": "hard",
+    "no_minmax_quantization": true,
+    "symbolization": "fixed per-source robust noise sigma (MAD), 256 levels, out-of-range clipped",
+    "never_window_across_gaps": true,
+    "report_purge_fraction": true
+  },
+
+  "significance": {
+    "alpha_global": 0.01,
+    "multiple_testing": "Benjamini-Hochberg FDR across sources, statistics, lags and pairs",
+    "look_elsewhere": "all pre-registered grids included in the trials factor",
+    "report_upper_limits_when_null": true,
+    "report_confidence_intervals": "95% bootstrap",
+    "never_hardcode_p_values": true,
+    "never_self_referenced_mu_minus_3sigma": true
+  },
+
+  "validation": {
+    "injection_before_real_data": true,
+    "injection_grid": ["compressed / structured signal", "red noise (GP)", "single-cadence outlier", "common-mode gain drift"],
+    "dynamic_range_check": "if the statistic cannot distinguish a structured window from Gaussian noise, STOP and report method invalid; do not proceed to interpretation",
+    "simulated_figures_prohibited": true,
+    "figures_must_fail_on_missing_input": true
+  },
+
+  "provenance": {
+    "every_row": ["provenance", "protocol_sha256", "query_utc", "dataset_version"],
+    "network_failure": "RAISE; never emit placeholder, synthetic or imputed data",
+    "no_random_values_in_catalogs": true,
+    "banned_markers": ["synthetic", "random", "placeholder", "dummy", "simulated", "rough estimate"],
+    "pinned_lockfile": true
+  },
+
+  "reproducibility": {
+    "entry_point": "pipeline/mesh_v3.py",
+    "fixed_seeds": {"surrogates": 20261210, "injections": 20261211, "bootstrap": 20261212},
+    "archive_product_ids": true
+  },
+
+  "authorship": {
+    "authors": ["A. R. Lingle"],
+    "ai_disclosure": "AI-assisted analysis disclosed in acknowledgements; AI is not an author",
+    "affiliation": "independent researcher",
+    "funding": "This research was conducted using personal computational resources and did not receive direct funding from any organization."
+  }
+}
