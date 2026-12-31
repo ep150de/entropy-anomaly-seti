@@ -19,3 +19,7 @@ data/mesh_v3/
 results/mesh_v3_analysis.csv
 results/mesh_v3_xcorr.csv
 results/mesh_v3_summary.json
+results/v2_injection_calibration.csv
+results/two_site_camera_result.json
+data/catalog_v2_vetoed.csv
+data/catalog_v2_vetoed_audit.csv

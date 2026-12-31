@@ -1,39 +1,33 @@
-# mesh-v3 — B70 Workstation Runbook
+# Workstation Runbook — v3.1 methods-correction round
 
 **Branch:** `experiment/mesh-v3`
-**Protocol:** `config/protocol_v3_mesh.json` (v3.0.0-mesh, sha256 `25009b3a…`)
-**Status:** new, pre-registered, independent experiment. Does **not** reinstate
-the withdrawn Phase 1/2 detection claims. `config/protocol.json` (v2.0.0) is
-frozen and untouched.
+**Protocols:** `config/protocol.json` v2.0.0 (frozen, `fd0c705c…`, UNTOUCHED) and
+`config/protocol_v3_1_mesh.json` (`14e2331d…`, methods-correction).
+**Defect register:** `MESH_V3_DEFECTS.md`
+**Two-site design:** `TWO_SITE_CAMERA_TEST.md`
 
-## What this experiment tests
+Original Phase 1/2 detection claims remain WITHDRAWN and falsified.
+v3.1 is a **methods-correction round**, not pristine pre-registration: the
+CHIME pilot was inspected before the amendment and is explicitly excluded from
+the confirmatory test. NANOGrav + Gaia DR4 are the holdout.
 
-A narrower, falsifiable hypothesis on datasets **not** used in the falsified
-analysis:
+## Order of operations
 
-- **WP1** — wider TESS/Kepler baseline + Gaia DR4 epoch-astrometry blend veto
-- **WP2** — CHIME/FRB Catalog 2 + NANOGrav 15yr residuals vs ≥1000 surrogates
-  per source, with NCD / LZ76 / mutual information
-- **WP3** — cross-source cross-correlation ("mesh") matrix, zero-lag contrast,
-  upper bound if null
+```
+0. sync
+1. offline gates
+2. B70: build_sample_v2.py --build          -> data/catalog_v2.csv
+3. mesh_v3.py --ingest --source all         -> CHIME + NANOGrav + Gaia DR4
+4. blend_veto_v2.py --apply                 -> vetoed catalog
+5. run_study_v2.py --run                    -> v2 study (needs deps + catalog)
+6. mesh_v3.py --analyze                     -> v3.1 pair-level ensemble
+7. two_site_camera_test.py --analyze        -> originating-hypothesis test
+```
 
-**H0 stands ⇒ report an upper limit.** Detection language, "quantum network",
-"FTL" and "intelligent" framing are prohibited in outputs.
+Steps 2/3/5/7 need the workstation (deps, bandwidth, or physical cameras).
+Steps 1/4/6 can be checked offline here.
 
-## Verified data sources (checked 2026-12-10)
-
-| Source | Endpoint | Verified |
-|---|---|---|
-| CHIME/FRB Catalog 2 | `assets.chime-frb.ca/catalogs/catalog2/releases/20251231/data/chimefrbcat2.csv` | 4 MB, 4539 events |
-| NANOGrav 15yr v2.1.0 | `zenodo.org/api/records/16051178` (DOI 10.5281/zenodo.16051178) | 639 MB tar.gz, 68 MSPs |
-| Gaia DR4 | `gaia.aip.de/tap/` — `gaiadr4.gaia_source`, `gaiadr4.all_source_astrometry` | released 2026-12-02 |
-
-Gaia ESA TAP (`gea.esac.esa.int`) times out from the Chromebook; **Gaia@AIP is
-reachable**, so WP1 can run from either machine. Gaia DR4 `epoch_astrometry` is
-a ~62 TB DataLink product — retrieval is **targeted per source_id only**, never
-bulk.
-
-## Step 0 — get on the branch
+## Step 0 — sync and activate
 
 ```bash
 cd ~/entropy-anomaly-seti
@@ -42,76 +36,116 @@ git checkout experiment/mesh-v3
 git reset --hard origin/experiment/mesh-v3
 git log --oneline -1
 source venv_workstation/bin/activate
-pip install "numpy>=1.24" "scipy>=1.10"
+pip install "numpy>=1.24" "scipy>=1.10" "astropy>=5.3" \
+    "astroquery>=0.4.7" "lightkurve>=2.0" "tess-point>=0.9"
 ```
 
 ## Step 1 — offline gates (no network)
 
 ```bash
-python3 pipeline/mesh_v3.py --self-test     # must print ALL OFFLINE SELF-TESTS PASSED
-python3 pipeline/mesh_v3.py --dry-run       # protocol, hash, endpoints
+python3 pipeline/mesh_v3.py --self-test
+python3 pipeline/mesh_v3.py --dry-run
+python3 pipeline/blend_veto_v2.py --self-test
+python3 pipeline/run_study_v2.py --self-test
+python3 pipeline/run_study_v2.py --dry-run
+python3 pipeline/two_site_camera_test.py --self-test
+python3 pipeline/build_sample_v2.py --self-test
 ```
 
-The self-test is the important one. It checks the **dynamic-range guard**: if
-NCD / LZ76 / MI cannot distinguish a structured window from noise, the method is
-invalid and `--analyze` will refuse to interpret. That guard is what was missing
-from the falsified analysis.
+All must print `ALL OFFLINE SELF-TESTS PASSED`. The dynamic-range guards are
+the important ones: they refuse interpretation if a statistic is saturated.
 
-## Step 2 — ingest
+## Step 2 — canonical v2 sample (master protocol)
 
 ```bash
-python3 pipeline/mesh_v3.py --ingest --source chime
-python3 pipeline/mesh_v3.py --ingest --source nanograv     # 639 MB download, MD5-verified
-python3 pipeline/mesh_v3.py --ingest --source gaia_dr4
-# or all three:
-python3 pipeline/mesh_v3.py --ingest --source all
+python3 pipeline/build_sample_v2.py --dry-run
+python3 pipeline/build_sample_v2.py --build
+python3 pipeline/build_sample_v2.py --validate-only --input data/catalog_v2.csv
+python3 pipeline/verify_expanded_sample.py \
+  --catalog data/catalog_v2.csv --probe data/catalog_local_probe.csv
+```
+`--build` requires Gaia DR3 TAP (ESA TAP preferred; Gaia@AIP mirror also
+reachable as of 2026-12-31), MAST, and tess-point. It RAISES rather than
+fabricating; every row carries provenance + frozen hash.
+
+## Step 3 — mesh-v3 ingest
+
+```bash
+python3 pipeline/mesh_v3.py --ingest --source chime       # 4 MB, ~seconds
+python3 pipeline/mesh_v3.py --ingest --source nanograv    # 639 MB, MD5-verified
+python3 pipeline/mesh_v3.py --ingest --source gaia_dr4    # TAP sync JOIN
 ```
 
-Network failures **RAISE**; nothing is fabricated or imputed. Every series row
-carries `provenance`, `protocol_sha256`, `query_utc`, `dataset_version`.
+Gaia DR4 notes: the ADQL JOINs `gaiadr4.all_source_flags` on `source_id`
+(the `has_epoch_astrometry` flag is NOT in `gaiadr4.gaia_source`). Epoch
+astrometry is 1-D along-scan; DR4 source_ids do not carry over from DR3.
+A 503 from `/tap/sync` is a SERVICE FAILURE, reported, never an empty result.
 
-NANOGrav is the long step (639 MB). Its MD5 is checked against the Zenodo record
-before any extraction; residual ASCII tables with ≥16 values are written to
-`data/mesh_v3/`.
+CHIME is the **pilot/calibration** dataset, explicitly excluded from the
+confirmatory test.
 
-## Step 3 — analyze
+## Step 4 — WP1 blend veto
+
+```bash
+python3 pipeline/blend_veto_v2.py --apply \
+  --catalog data/catalog_v2.csv \
+  --veto data/mesh_v3/gaia_dr4_epoch_candidates.csv
+```
+Applied IDENTICALLY to targets and controls. Writes an audit CSV with a reason
+per row. Missing epoch data vetoes rather than silently keeping.
+
+## Step 5 — v2 study engine
+
+```bash
+python3 pipeline/run_study_v2.py --injections   # calibration only, offline
+python3 pipeline/run_study_v2.py --run          # full study, needs deps
+```
+`--run` fails closed with exact instructions if the vetoed catalog or
+scientific deps are missing. Implements LZ76/permutation entropy, fixed
+per-star symbolization, time-based windows, event-level counting, IAAFT
+nulls, negative-binomial rate test, BH FDR, and the injection grid.
+
+## Step 6 — v3.1 pair-level ensemble
 
 ```bash
 python3 pipeline/mesh_v3.py --analyze
 python3 pipeline/mesh_v3.py --validate-only
 ```
+Outputs: `results/mesh_v3_analysis.csv` (CALIBRATION ONLY),
+`results/mesh_v3_xcorr.csv` (time-aligned pair matrix),
+`results/mesh_v3_summary.json` (verdict + bias-corrected upper bound).
 
-Outputs:
-- `results/mesh_v3_analysis.csv` — per-series, per-statistic empirical p
-- `results/mesh_v3_xcorr.csv` — full pair matrix (not a selected maximum)
-- `results/mesh_v3_summary.json` — trials factor, BH + global rejections, verdict
+WP3 requires ≥2 series with `time_basis=absolute_mjd` and ≥64 overlapping
+time bins. H1 is decided ONLY by the pair-level ensemble.
 
-`empirical_p = (1+k)/(1+N)`, lower-bounded, never zero. `h1_accepted` requires
-**every** pre-registered condition: global trials-corrected rejection **AND** WP3
-mesh actually tested (≥1 pair) **AND** ≥1000 surrogates everywhere. With only one
-series the summary reports `mesh_wp3_tested: false` and H0 stands.
+## Step 7 — two-site camera test
 
-## Step 4 — send me the output
+See `TWO_SITE_CAMERA_TEST.md`. Cheapest decisive test and the only one that
+probes the originating hypothesis. Needs two synchronized cameras, a
+terrestrial LED, and a star-free patch. Reduce each site to a CSV with
+columns `t, star_1..star_N, whole_frame, led, star_free`, then:
 
-Paste `--self-test`, `--ingest`, `--analyze` and `--validate-only` output, plus
-`results/mesh_v3_summary.json`. On failure, paste the full traceback.
+```bash
+python3 pipeline/two_site_camera_test.py --analyze \
+  --site-a siteA.csv --site-b siteB.csv
+```
 
-## Known limits (honest)
+## What to send back
 
-- `tess_mesh_scanner.py` from the proposal does **not** exist in this repo; this
-  rev is built on the actual pipeline files.
-- Light-travel-time-compensated lags require distances, which are unavailable for
-  FRBs and for blank-field entries. WP3 currently runs the **zero-lag contrast
-  only**, with that limitation recorded in every pair row. It is a lag-scan
-  contrast, not a claim about superluminal coordination.
-- WP1's TESS/Kepler photometry widening is represented by the Gaia DR4 veto
-  table; the lightkurve baseline widening itself is the next implementation step.
-- Dynamic spectra for CHIME are ingested only where publicly released; the CSV
-  provides the time series used here.
+Paste: all `--self-test` outputs, the `--build` and `--validate-only` lines,
+ingest counts, `blend_veto` stats, `run_study_v2 --run` output,
+`results/mesh_v3_summary.json`, and any two-site result JSON. On failure paste
+the full traceback.
 
-## Files
+## Honest limits
 
-- `config/protocol_v3_mesh.json` — new frozen pre-registration
-- `pipeline/mesh_v3.py` — entry point (`--self-test`, `--dry-run`, `--ingest`,
-  `--analyze`, `--validate-only`)
-- `MESH_V3_RUNBOOK.md` — this file
+- `data/catalog_v2.csv` has never been produced; the registered v2 study has
+  no outcome data.
+- NANOGrav ingest and Gaia DR4 sync have not succeeded from the agent's
+  machine; WP3's confirmatory pair ensemble is untested.
+- HD-aware null needs pulsar sky positions (not in residual tables) — the
+  HD arm is GATED, no excess-over-HD claim may be made.
+- Light-travel-compensated lags need distances; only the zero-lag contrast is
+  active. FTL framing is QUARANTINED.
+- `tess_mesh_scanner.py` from the Gemini proposal does not exist in this repo.
+- H0 standing => bias-corrected upper limit, never a detection.

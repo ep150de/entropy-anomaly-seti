@@ -1,0 +1,146 @@
+{
+  "protocol_version": "3.1.0-mesh-methods-correction",
+  "status": "METHODS-CORRECTION round. NOT a pristine pre-registration: the v3.0 CHIME pilot outcome was inspected before this amendment. Registered BEFORE the confirmatory NANOGrav/Gaia DR4 test.",
+  "registered_on": "2026-12-31",
+  "registered_by": "A. R. Lingle (sole author)",
+  "extends": "config/protocol_v3_mesh.json v3.0.0-mesh (sha256 25009b3a6230b2e0cc799c12d453b7828efde1777f735d41b312913d137e18db)",
+  "amends": "config/protocol.json v2.0.0 (frozen, UNTOUCHED, sha256 fd0c705c8e50dc6d674120544d4e23364a9fe62ff705775f3e5b521466570cbf)",
+  "supersedes": "nothing; original Phase 1/2 detection claims remain WITHDRAWN and falsified",
+  "target_outlet": "RNAAS / methods or null-result note",
+  "commitment": "Results will be written up and made public regardless of sign. A null result is the expected primary outcome and will be reported as a bias-corrected upper bound on cross-source algorithmic mutual information, never reframed as a detection.",
+
+  "preregistration_honesty": {
+    "amendment_trigger": "Adversarial review of v3.0 execution (2026-12-31) found defects 1-10; see MESH_V3_DEFECTS.md.",
+    "pilot_designation": "The v3.0 CHIME/FRB Catalog 2 run is designated PILOT / CALIBRATION ONLY. It is NOT part of the confirmatory test and must not be reported as a result.",
+    "confirmatory_holdout": ["NANOGrav 15yr v2.1.0 residuals", "Gaia DR4 epoch astrometry candidates"],
+    "no_outcome_inspected_for_holdout": true,
+    "consequence": "Any claim from this protocol is a CONFIRMATORY claim only on the holdout; the pilot is methods calibration."
+  },
+
+  "hypothesis": {
+    "null": "After matching each source's own power spectrum and amplitude distribution via IAAFT surrogates, and after subtracting the common-mode / Hellings-Downs-expected correlation, there is no excess cross-source algorithmic mutual information between spatially separated, TIME-ALIGNED sources beyond what red noise, magnetar burst physics, pulsar timing noise and survey selection produce.",
+    "alternative": "A reproducible, trials-corrected excess of PAIR-LEVEL, bias-corrected cross-source mutual information appears in the confirmatory holdout relative to paired IAAFT surrogate ensembles, survives the common-mode control, AND survives the product/cadence controls AND the Gaia DR4 epoch-astrometry blend veto.",
+    "decision_rule": "H1 accepted ONLY if the PAIR-level ensemble yields a global trials-corrected rejection AND every other condition holds simultaneously. Within-source statistics are CALIBRATION ONLY and can NEVER support H1. If any condition fails, H0 stands and the result is a bias-corrected upper limit. Detection language, 'quantum network', 'FTL' and 'intelligent' framing are PROHIBITED in all outputs and filenames.",
+    "falsifiable": true,
+    "explicitly_not_claimed": [
+      "No claim of superluminal / FTL coordination. The zero-lag arm is a LAG-SCAN CONTRAST; the FTL framing is QUARANTINED and must not appear in the paper.",
+      "No claim that compression ratio measures Kolmogorov complexity or information content.",
+      "No claim that a correlation implies causation, signalling, or non-natural origin.",
+      "A p-value from a within-source statistic is NOT evidence of a mesh/coordination signal."
+    ]
+  },
+
+  "work_packages": {
+    "WP1_gaia_dr4_blend_veto": {
+      "goal": "Wider baseline + epoch astrometry to eliminate moving foreground/background blends (the Project Hephaistos failure mode)",
+      "photometry": "TESS + Kepler via lightkurve, wider baseline than v2 sample",
+      "astrometry": "Gaia DR4 (released 2026-12-02) epoch astrometry + main source table",
+      "veto": "Any low-complexity outlier whose Gaia DR4 epoch astrometry is inconsistent with a single-star model OR whose position is a foreground/background blend is EXCLUDED from the outlier set, with the reason recorded per row. The veto is applied IDENTICALLY to targets and controls.",
+      "adql": "JOIN gaiadr4.gaia_source g WITH gaiadr4.all_source_flags f ON source_id; f.has_epoch_astrometry = 1",
+      "epoch_tables": ["gaiadr4.bright_source_epoch_astrometry", "gaiadr4.crowded_field_epoch_astrometry"],
+      "epoch_geometry": "1-D along-scan (scan_pos_angle, zeta, centroid_pos_al), NOT 2-D sky positions; requires scan-angle modelling",
+      "source_id_discontinuity": "DR4 source_ids do NOT carry over from DR3; a cross-match table is required",
+      "constraint": "Epoch astrometry is a ~62 TB DataLink product. Retrieval MUST be targeted per source_id; bulk download prohibited.",
+      "service_failure_policy": "HTTP 503 from TAP sync is a SERVICE FAILURE, not an empty result. RAISE with the endpoint used; never emit a placeholder table."
+    },
+    "WP2_surrogate_null": {
+      "goal": "Hard empirical p-value baseline against natural red noise, magnetar physics and survey selection",
+      "datasets": {
+        "chime_frb_catalog2": {
+          "description": "CHIME/FRB Catalog 2, published 2026-01-14, version 20251231, 4539 bursts / 5045 rows",
+          "portal": "https://www.chime-frb.ca/catalogs/catalog2",
+          "csv": "https://assets.chime-frb.ca/catalogs/catalog2/releases/20251231/data/chimefrbcat2.csv",
+          "reference": "Abbott et al. 2026, ApJS 283(1) 34, arXiv:2601.09399",
+          "series": ["inter-arrival times with absolute MJD_400 timestamps"],
+          "dynamic_spectra": "Available only for public subsets/repeaters; NOT a uniform per-event product",
+          "note": "Record the actual retrieved count, never assume 4539. Pilot/calibration designation."
+        },
+        "nanograv_15yr": {
+          "description": "NANOGrav 15-year Data Set v2.1.0, 68 millisecond pulsars",
+          "doi": "10.5281/zenodo.16051178",
+          "reference": "Agazie et al. 2023, ApJL 951 L9",
+          "series": ["post-fit timing model residuals (narrowband, un-whitened and whitened)"],
+          "common_mode_physics": "Hellings-Downs GWB correlation plus clock/ephemeris monopole/dipole are the dominant known cross-source signal and MUST be modelled before any excess claim",
+          "note": "Residual ASCII tables inside a ~639 MB tar.gz, MD5-verified. Tables without an absolute-MJD column are recorded with time_basis=index and EXCLUDED from WP3."
+        }
+      },
+      "statistics": ["normalized compression distance (NCD)", "normalized Lempel-Ziv complexity (LZ76)", "mutual information (histogram estimator)"],
+      "surrogates": {
+        "methods": ["IAAFT (PRIMARY, per_source_min)", "time-shuffle (STRAWMAN DIAGNOSTIC, separate ensemble)"],
+        "per_source_min": 1000,
+        "separate_ensembles": true,
+        "pooled_nulls_prohibited": true,
+        "generated_from": "each source's OWN power spectrum and amplitude distribution",
+        "fixed_seed": 20261210,
+        "per_series_seed": "sha256(base_seed:series_id), deterministic and independent across sources"
+      },
+      "mi_bias": "Histogram MI has a finite-sample positive bias (Miller-Madow ~(|X||Y|-|X|-|Y|+1)/(2N ln2), ~0.54 bits at N=300 for 16x16 bins). Subtract a surrogate-derived bias floor; never interpret raw MI.",
+      "endpoint": "empirical p = (1 + #{surrogate statistic >= observed}) / (1 + N_surrogates); lower-bounded, never p=0",
+      "role": "CALIBRATION ONLY. Within-source results are NOT H1 evidence."
+    },
+    "WP3_mesh_xcorr": {
+      "goal": "Cross-source coordination-null test across spatially separated, TIME-ALIGNED pairs",
+      "method": "cross-correlation / MI matrices over series aligned on a COMMON ABSOLUTE TIME GRID",
+      "common_time_grid_days": 1.0,
+      "pair_eligibility": "Both series must have time_basis=absolute_mjd and >=64 overlapping time bins. Index-based pairing is PROHIBITED.",
+      "lags": ["zero-lag (lag-scan contrast only)"],
+      "quarantined": ["FTL / superluminal framing", "light-travel-time-compensated lag until distances are recorded"],
+      "scope": "all eligible spatially separated pairs; report the FULL matrix, never a selected maximum",
+      "paired_surrogates_per_pair": 200,
+      "common_mode_control": "The paired IAAFT surrogate ensemble defines the bias floor and the common-mode correlation. Correlation present in that ensemble is common-mode / instrumental and CANNOT support H1. common_mode_correlation < 0.5 required.",
+      "hd_aware_null": "Hellings-Downs expectation requires pulsar sky positions, which are NOT in the residual tables. Until a position table is ingested, the HD-aware arm is GATED and no excess-over-HD claim may be made; this is recorded in every pair row.",
+      "trials": "trials factor = pairs x lags x statistics + calibration rows, fixed BEFORE inspection",
+      "h1_basis": "PAIR-level ensemble only",
+      "upper_limit": "If H0 stands, report a bias-corrected 95% bootstrap upper bound on the excess over the common-mode null, with the trials factor, surrogate count and CI stated. max(observed MI) is NOT an upper bound and a 0.0 placeholder when no pairs exist is PROHIBITED.",
+      "category_note": "4539 FRBs constitute ONE catalog series, not 4539 series."
+    }
+  },
+
+  "preprocessing": {
+    "quality_bitmask": "hard",
+    "no_minmax_quantization": true,
+    "symbolization": "fixed per-source robust noise sigma (MAD), 256 levels, out-of-range clipped",
+    "never_window_across_gaps": true,
+    "max_points_per_series": 1024,
+    "time_binning": "deterministic averaging onto a pre-registered absolute-time grid; bounds compute cost and makes series comparable",
+    "report_purge_fraction": true
+  },
+
+  "significance": {
+    "alpha_global": 0.01,
+    "multiple_testing": "Benjamini-Hochberg FDR across pairs, statistics and lags",
+    "look_elsewhere": "all pre-registered grids included in the trials factor",
+    "report_upper_limits_when_null": true,
+    "report_confidence_intervals": "95% bootstrap",
+    "never_hardcode_p_values": true,
+    "never_self_referenced_mu_minus_3sigma": true
+  },
+
+  "validation": {
+    "injection_before_real_data": true,
+    "injection_grid": ["compressed / structured signal", "red noise (GP)", "single-cadence outlier", "common-mode gain drift", "survey-selection / repeater clustering"],
+    "dynamic_range_check": "if the statistic cannot distinguish a structured window from Gaussian noise, STOP and report method invalid",
+    "simulated_figures_prohibited": true,
+    "figures_must_fail_on_missing_input": true
+  },
+
+  "provenance": {
+    "every_row": ["provenance", "protocol_sha256", "query_utc", "dataset_version"],
+    "network_failure": "RAISE; never emit placeholder, synthetic or imputed data",
+    "no_random_values_in_catalogs": true,
+    "banned_markers": ["synthetic", "random", "placeholder", "dummy", "simulated", "rough estimate"],
+    "pinned_lockfile": true
+  },
+
+  "reproducibility": {
+    "entry_point": "pipeline/mesh_v3.py",
+    "fixed_seeds": {"surrogates": 20261210, "injections": 20261211, "bootstrap": 20261212}
+  },
+
+  "authorship": {
+    "authors": ["A. R. Lingle"],
+    "ai_disclosure": "AI-assisted analysis disclosed in acknowledgements; AI is not an author",
+    "affiliation": "independent researcher",
+    "funding": "This research was conducted using personal computational resources and did not receive direct funding from any organization."
+  }
+}
