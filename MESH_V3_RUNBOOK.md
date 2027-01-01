@@ -1,13 +1,14 @@
-# Workstation Runbook — v3.1 methods-correction round
+# Workstation Runbook — v3.2 methods-correction round
 
 **Branch:** `experiment/mesh-v3`
 **Protocols:** `config/protocol.json` v2.0.0 (frozen, `fd0c705c…`, UNTOUCHED) and
-`config/protocol_v3_1_mesh.json` (`14e2331d…`, methods-correction).
+`config/protocol_v3_2_mesh.json` (`b451577d…`, methods-correction round 2;
+v3.1 `14e2331d…` superseded, kept for history).
 **Defect register:** `MESH_V3_DEFECTS.md`
 **Two-site design:** `TWO_SITE_CAMERA_TEST.md`
 
 Original Phase 1/2 detection claims remain WITHDRAWN and falsified.
-v3.1 is a **methods-correction round**, not pristine pre-registration: the
+v3.2 is a **methods-correction round**, not pristine pre-registration: the
 CHIME pilot was inspected before the amendment and is explicitly excluded from
 the confirmatory test. NANOGrav + Gaia DR4 are the holdout.
 
@@ -19,8 +20,9 @@ the confirmatory test. NANOGrav + Gaia DR4 are the holdout.
 2. B70: build_sample_v2.py --build          -> data/catalog_v2.csv
 3. mesh_v3.py --ingest --source all         -> CHIME + NANOGrav + Gaia DR4
 4. blend_veto_v2.py --apply                 -> vetoed catalog
-5. run_study_v2.py --run                    -> v2 study (needs deps + catalog)
-6. mesh_v3.py --analyze                     -> v3.1 pair-level ensemble
+5. run_study_v2.py --run                    -> v2 study (needs vetoed catalog +
+                                               data/lightcurves/<tic>_<sector>.csv)
+6. mesh_v3.py --analyze                     -> v3.2 global pair-ensemble test
 7. two_site_camera_test.py --analyze        -> originating-hypothesis test
 ```
 
@@ -105,7 +107,7 @@ scientific deps are missing. Implements LZ76/permutation entropy, fixed
 per-star symbolization, time-based windows, event-level counting, IAAFT
 nulls, negative-binomial rate test, BH FDR, and the injection grid.
 
-## Step 6 — v3.1 pair-level ensemble
+## Step 6 — v3.2 global pair-ensemble test
 
 ```bash
 python3 pipeline/mesh_v3.py --analyze
