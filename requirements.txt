@@ -1,0 +1,6 @@
+# Runtime deps for pipeline/mesh_v3.py + run_study_v2.py core paths.
+# Ingest/build paths additionally need astroquery/astropy/lightkurve/
+# tess-point on the workstation (see MESH_V3_RUNBOOK.md); they are NOT
+# required for self-tests, CHIME ingest/analyze, or supplied-photometry runs.
+numpy==1.26.4
+scipy==1.11.4
