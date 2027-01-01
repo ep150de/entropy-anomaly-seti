@@ -47,3 +47,24 @@ shipped code in this repository. Status as of the v3.1 methods-correction round.
   not have them. Only the zero-lag contrast is active.
 - `catalog_v2.csv` validation chain on master remains broken as shipped, pending
   the B70 `--build` run.
+
+## v3.2 round (execution verification of v3.1 @130d960, 2026-12-31)
+
+| # | Confirmed defect | Status in v3.2 |
+|---|---|---|
+| 11 | `run_study_v2 --run` stub returning 0 past its gates | **FIXED** — real engine on supplied photometry (`data/lightcurves/<tic>_<sector>.csv`); missing catalog/lightcurves RAISE; never silent success |
+| 12 | Blend veto ID-joined DR3→DR4; TOP-1000 arbitrary candidates; blank control ids vetoed differentially; GOF/excess cuts code-only | **FIXED** — catalog-driven positional cross-match (2″, tic-keyed, targets+controls), ambiguity flagged, missing cross-match RAISES, cuts registered in protocol v3.2 |
+| 13 | Grid anchored at each series' t0; offset series yield zero pairs; double binning | **FIXED** — epoch-anchored bins, integer-index alignment on raw series; offset property test |
+| 14 | H1 mathematically unreachable (p floor 0.00498 > Bonferroni ≤0.00333); gate omitted veto/HD/cadence | **FIXED** — global pair-ensemble test (floor 1/201 < α=0.01 at any pair count); all conditions explicit, absent inputs = FALSE |
+| 15 | Upper bound = bootstrap mean of zero-truncated excesses | **FIXED** — one-sided 95% upper confidence bound on mean untruncated excess, pair bootstrap ⊕ surrogate spread, dependence caveat stated |
+| 16 | Min-max symbolisation vs MAD protocol (mesh + MI + injections renormalisation) | **FIXED** — MAD ±5σ everywhere; symbol sequences pass through |
+| 17 | NCD larger-is-extreme, misnamed | **FIXED** — `ncd_halves`, smaller-is-extreme |
+| 18 | NANOGrav generic float-token parsing, basename collisions, duplicates, no caps, files[0] assumed | **FIXED** — strict parser, ambiguous tables rejected, content-hash dedupe/ids, size caps, single-tarball selection |
+| 19 | No tests/CI/lockfile | **FIXED** — Hypothesis property tests, GitHub Actions CI, requirements + lock |
+| 20 | Stale register text (`run_study_v2.py does not exist`) | **FIXED** — this section; residual limits below updated |
+
+Residual limits after v3.2: still zero outcome data; catalog_v2.csv never
+produced; Gaia DR4 sync and NANOGrav ingest unproven live from this machine;
+HD-aware null, product/cadence controls and pixel vetting remain unimplemented
+inputs, so `h1_accepted` cannot become true until they exist; pair bootstrap
+understates dependence between pairs sharing a series.
