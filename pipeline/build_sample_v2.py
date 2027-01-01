@@ -372,8 +372,16 @@ def build_controls(targets, proto, sha):
         if not any(abs(tmag - float(t["tmag"])) <= c["match_tmag_tolerance"] for t in targets):
             continue
         for sec, cam, ccd in targ_sec:
+            gaia_id = ""
+            for col in ("GAIA", "gaia", "GAIA_ID", "gaia_id"):
+                if col in res.colnames:
+                    try:
+                        gaia_id = str(h[col]).strip()
+                    except Exception:
+                        gaia_id = ""
+                    break
             controls.append({
-                "tic_id": str(h["ID"]), "gaia_source_id": "",
+                "tic_id": str(h["ID"]), "gaia_source_id": gaia_id,
                 "ra_deg": ra, "dec_deg": dec, "parallax_mas": "",
                 "pmra_mas_yr": "", "pmdec_mas_yr": "", "ruwe": "",
                 "tmag": tmag, "distance_pc": "", "contamination_ratio": "",
