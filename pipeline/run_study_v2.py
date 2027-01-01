@@ -82,14 +82,36 @@ def enforce_provenance(rows, sha):
 
 
 # ---------------------------------------------------------------- statistics
+def _median(vals):
+    v = sorted(vals); n = len(v)
+    return v[n // 2] if n % 2 else 0.5 * (v[n // 2 - 1] + v[n // 2])
+
+
 def _as_bytes(seq):
-    vals = [float(v) for v in seq if v is not None and math.isfinite(float(v))]
+    """MAD-fixed symbolisation (median +/- 5 robust sigma, 256 levels).
+    NEVER min-max. Integer symbol sequences pass through unchanged, so
+    symbolize() output is never renormalised (v3.1 injection defect)."""
+    vals = list(seq)
+    if vals and all(isinstance(v, int) and 0 <= v <= 255 for v in vals):
+        if len(vals) < 16:
+            raise ValueError("need >= 16 finite points")
+        return bytes(vals)
+    vals = [float(v) for v in vals if v is not None and math.isfinite(float(v))]
     if len(vals) < 16:
         raise ValueError("need >= 16 finite points")
-    lo, hi = min(vals), max(vals)
-    if hi - lo <= 0:
-        return b"\x80" * len(vals)
-    return bytes(min(255, max(0, int(255 * (v - lo) / (hi - lo)))) for v in vals)
+    med = _median(vals)
+    sigma = 1.4826 * _median([abs(v - med) for v in vals])
+    if sigma <= 0:
+        sv = sorted(vals)
+        q1, q3 = sv[len(sv) // 4], sv[(3 * len(sv)) // 4]
+        p10, p90 = sv[len(sv) // 10], sv[(9 * len(sv)) // 10]
+        sigma = ((q3 - q1) / 1.349 if q3 > q1 else
+                 (p90 - p10) / 2.563 if p90 > p10 else
+                 (sv[-1] - sv[0]) / 10.0 if sv[-1] > sv[0] else 0.0)
+        if sigma <= 0:
+            return b"\x80" * len(vals)
+    lo, span = med - 5.0 * sigma, 10.0 * sigma
+    return bytes(min(255, max(0, int(255 * (v - lo) / span))) for v in vals)
 
 
 def lz76(symbols):
@@ -304,6 +326,10 @@ def self_test():
     assert sym is not None and len(sym) == n and len(set(sym)) > 10
     assert symbolize(noise, 0.0) is None
     print("  [PASS] fixed per-star symbolization, fails closed on zero sigma")
+    assert _as_bytes(sym) == bytes(sym), "symbol sequence renormalised"
+    spiked = list(noise); spiked[0] = 1000.0
+    assert len(set(_as_bytes(spiked))) > 50
+    print("  [PASS] MAD _as_bytes: symbols passthrough, outlier does not collapse")
 
     t = [k * (2 / 60 / 24) for k in range(400)]
     v = [rng.gauss(0, 1) for _ in range(400)]
@@ -376,8 +402,8 @@ def injections(p, sha):
     rows = []
     for idx, (d, bl, dc) in enumerate(combos):
         inj = inject_signal(base, d, bl, dc, seed=1000 + idx)
-        s0 = lz76(_as_bytes(symbolize(base, sig)))
-        s1 = lz76(_as_bytes(symbolize(inj, sig)))
+        s0 = lz76(bytes(symbolize(base, sig)))
+        s1 = lz76(bytes(symbolize(inj, sig)))
         rows.append({"depth_pct": d, "bit_length_h": bl, "duty_cycle": dc,
                      "lz76_base": f"{s0:.6f}", "lz76_injected": f"{s1:.6f}",
                      "delta": f"{s1 - s0:.6f}",
@@ -401,34 +427,162 @@ def injections(p, sha):
     return 0
 
 
-def run(p, sha):
-    """Full study. Requires real catalog + scientific deps; raises otherwise."""
+LIGHTCURVE_DIR = os.path.join(BASE_DIR, "data", "lightcurves")
+
+
+def analyze_lightcurve(t, v, p, seed):
+    """Frozen-protocol per-star analysis on supplied photometry.
+    Returns dict with window count, flagged windows, events, threshold."""
+    stat = p["statistic"]
+    win = int(stat["window_cadences"]); stride = int(stat["primary_stride"])
+    max_gap = float(p["preprocessing"]["max_gap_to_split_days"])
+    n_sur = int(p["null_model"]["surrogates_per_star"])
+    sigma = mad_sigma(v)
+    if sigma <= 0:
+        raise ValueError("zero MAD sigma; cannot symbolise")
+    sym = symbolize(v, sigma,
+                    fixed_range_sigma=float(stat["symbolization"]["fixed_range_sigma"]),
+                    levels=int(stat["symbolization"]["levels"]))
+    if sym is None:
+        raise ValueError("symbolisation failed")
+    windows = list(time_windows(t, sym, win, stride, max_gap))
+    if not windows:
+        raise ValueError("no complete gap-free windows")
+    obs = [lz76(bytes(seg_v)) for _, _, seg_v in windows]
+    # IAAFT null per window position is prohibitive; protocol threshold is
+    # the 1st percentile of the star's own surrogate complexity
+    # distribution: generate n_sur surrogates of the full symbol series
+    # (as flux-scale values), window identically, pool window LZ76.
+    rng = _rng(seed)
+    null_lz = []
+    for _ in range(n_sur):
+        sur = iaaft_surrogate(v, rng)
+        ssym = symbolize(list(sur), sigma,
+                         fixed_range_sigma=float(stat["symbolization"]["fixed_range_sigma"]),
+                         levels=int(stat["symbolization"]["levels"]))
+        for _, _, seg_v in time_windows(t, ssym, win, stride, max_gap):
+            null_lz.append(lz76(bytes(seg_v)))
+    if not null_lz:
+        raise ValueError("surrogate generation produced no windows")
+    null_lz.sort()
+    thresh = null_lz[max(0, int(0.01 * len(null_lz)) - 1)]
+    flags = [o < thresh for o in obs]
+    events = events_from_flags(flags)
+    return {"n_windows": len(windows), "n_flagged_windows": sum(flags),
+            "n_events": len(events), "event_run_lengths": events,
+            "threshold_lz76_1pct": thresh, "mad_sigma": sigma,
+            "n_surrogates": n_sur, "n_null_windows": len(null_lz)}
+
+
+def _load_lightcurve(path):
+    with open(path, newline="") as f:
+        rows = list(csv.DictReader(f))
+    if not rows or not {"time", "flux"} <= set(rows[0]):
+        raise RuntimeError(f"{path}: expected CSV with time,flux columns")
+    tv = sorted((float(r["time"]), float(r["flux"])) for r in rows
+                if r["time"] and r["flux"]
+                and math.isfinite(float(r["time"]))
+                and math.isfinite(float(r["flux"])))
+    if len(tv) < 150:
+        raise RuntimeError(f"{path}: only {len(tv)} finite cadences")
+    return [x[0] for x in tv], [x[1] for x in tv]
+
+
+def run(p, sha, lightcurve_dir=LIGHTCURVE_DIR):
+    """Full study on SUPPLIED photometry. Fails loudly, never stubs:
+    requires the vetoed catalog AND data/lightcurves/<tic_id>_<sector>.csv
+    (time,flux) for every catalog row. Downloading photometry (lightkurve/
+    MAST) is a separate, explicit step; this engine never fabricates it
+    and never returns success without analysing every row."""
     if not os.path.exists(VETOED_CATALOG):
         raise RuntimeError(
             f"missing {VETOED_CATALOG}. Steps in order:\n"
             "  1. B70: python3 pipeline/build_sample_v2.py --build\n"
-            "  2. B70: python3 pipeline/mesh_v3.py --ingest --source gaia_dr4\n"
+            "  2. python3 pipeline/mesh_v3.py --ingest --source gaia_dr4\n"
             "  3. python3 pipeline/blend_veto_v2.py --apply\n"
-            "  4. python3 pipeline/run_study_v2.py --run\n"
+            "  4. place photometry in data/lightcurves/<tic_id>_<sector>.csv\n"
+            "  5. python3 pipeline/run_study_v2.py --run\n"
             "Refusing to fabricate a catalog.")
     try:
         import numpy  # noqa: F401
-        import scipy   # noqa: F401
-        import lightkurve  # noqa: F401
-        import astropy  # noqa: F401
     except ImportError as e:
-        raise RuntimeError(f"scientific dependency missing: {e}. Install "
-                           "numpy scipy lightkurve astropy astroquery in the "
-                           "workstation venv; refusing to substitute data.") from e
+        raise RuntimeError(f"numpy required for IAAFT surrogates: {e}") from e
     with open(VETOED_CATALOG, newline="") as f:
         rows = list(csv.DictReader(f))
     enforce_provenance(rows, sha)
     if not rows:
         raise RuntimeError("vetoed catalog is empty")
-    print(f"=== RUN_STUDY_V2 ===\n  {len(rows)} vetoed rows, hash {sha[:16]}...")
-    print("  Photometry download + IAAFT nulls + rate test + injections + "
-          "vetting are the next implementation stage on the B70.")
-    print("  No outcome has been inspected or written under this protocol yet.")
+    missing = []
+    for r in rows:
+        path = os.path.join(lightcurve_dir,
+                            f"{r['tic_id']}_{r['sector']}.csv")
+        if not os.path.exists(path):
+            missing.append(path)
+    if missing:
+        raise RuntimeError(
+            f"{len(missing)}/{len(rows)} lightcurves missing under "
+            f"{lightcurve_dir} (e.g. {missing[0]}). Download SPOC PDCSAP "
+            "photometry explicitly; refusing partial/silent run.")
+    base_seed = int(p["reproducibility"]["fixed_seeds"]["surrogates"])
+    results = []
+    for r in rows:
+        path = os.path.join(lightcurve_dir, f"{r['tic_id']}_{r['sector']}.csv")
+        t, v = _load_lightcurve(path)
+        seed = int(hashlib.sha256(
+            f"{base_seed}:{r['tic_id']}:{r['sector']}".encode()
+        ).hexdigest()[:8], 16)
+        res = analyze_lightcurve(t, v, p, seed)
+        results.append({"tic_id": r["tic_id"], "sector": r["sector"],
+                        "role": r["role"], **res,
+                        "event_run_lengths": ";".join(
+                            str(x) for x in res["event_run_lengths"]),
+                        "provenance": f"run_study_v2 --run on {path}; frozen "
+                                      f"protocol v2; IAAFT threshold 1st pct",
+                        "protocol_sha256": sha, "query_utc": utcnow()})
+        print(f"  TIC {r['tic_id']} S{r['sector']} {r['role']}: "
+              f"{res['n_events']} events / {res['n_windows']} windows")
+    # aggregate per unique star (events summed over sectors)
+    per_star = {}
+    for r in results:
+        k = (r["tic_id"], r["role"])
+        per_star[k] = per_star.get(k, 0) + r["n_events"]
+    counts_t = [c for (tic, role), c in per_star.items() if role == "target"]
+    counts_c = [c for (tic, role), c in per_star.items() if role == "control"]
+    ratio, p_pois, p_nb = nb_rate_test(counts_t, counts_c)
+    alpha = float(p["significance"]["alpha_global"])
+    os.makedirs(RESULTS_DIR, exist_ok=True)
+    out_csv = os.path.join(RESULTS_DIR, "v2_study_results.csv")
+    with open(out_csv, "w", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=list(results[0].keys()))
+        w.writeheader(); w.writerows(results)
+    summary = {"protocol_sha256": sha, "query_utc": utcnow(),
+               "n_rows": len(results), "n_target_stars": len(counts_t),
+               "n_control_stars": len(counts_c),
+               "target_events": sum(counts_t), "control_events": sum(counts_c),
+               "rate_ratio": ratio, "poisson_p": p_pois,
+               "negative_binomial_p": p_nb, "alpha_global": alpha,
+               "h1_accepted": False,
+               "h1_note": "Rate test alone never accepts H1: recurrence across "
+                          "sectors + pixel vetting (protocol decision rule) "
+                          "must also pass; see vetting checklist output.",
+               "verdict": "H0 stands pending recurrence + pixel vetting"
+                          if p_nb >= alpha else
+                          "rate excess present; H1 still requires recurrence "
+                          "+ pixel vetting before any claim"}
+    with open(os.path.join(RESULTS_DIR, "v2_study_summary.json"), "w") as f:
+        json.dump(summary, f, indent=2)
+    # pixel-vetting checklist for every event-bearing row
+    vet = [r for r in results if r["n_events"] > 0]
+    with open(os.path.join(RESULTS_DIR, "v2_pixel_vetting_checklist.csv"),
+              "w", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["tic_id", "sector", "role", "n_events"] +
+                   p["vetting"]["for_every_surviving_event"])
+        for r in vet:
+            w.writerow([r["tic_id"], r["sector"], r["role"], r["n_events"]] +
+                       [""] * len(p["vetting"]["for_every_surviving_event"]))
+    print(json.dumps(summary, indent=2))
+    print(f"WROTE {out_csv}")
     return 0
 
 
